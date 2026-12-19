@@ -11,8 +11,8 @@ from sklearn import preprocessing
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Dense, Input
 from sklearn.metrics import mean_absolute_error
+from tensorflow.keras.optimizers import Adam
 from tensorflow.keras import callbacks
-
 #------------------------------------------------------------------------------------------------------------------------
 #Dataset Creation
 end_date = pd.Timestamp('2026-12-15')
@@ -182,10 +182,18 @@ model = Sequential([
 ])
 
 
-model.compile(loss = 'mean_squared_error', optimizer = 'adam')
-model.fit(X_train_scaled, Y_train_scaled, epochs = 200, verbose = 0, validation_data = (X_val_scaled, Y_val_scaled), callbacks = early_stopping)
-J_list = model.history.history['loss']
-plt.plot(J_list)
+model.compile(loss = 'mean_squared_error', optimizer = Adam(learning_rate = 0.001))
+
+history = model.fit(X_train_scaled, Y_train_scaled, epochs = 200,batch_size = 32, verbose = 0, validation_data = (X_val_scaled, Y_val_scaled), callbacks = early_stopping)
+plt.plot(history.history['loss'], label='train')
+plt.plot(history.history['val_loss'], label='validation')
+plt.xlabel('Epoch'); plt.ylabel('Loss')
+plt.legend();
+os.makedirs('results', exist_ok=True)
+plt.savefig(f'results/{ticker}_curves.png', dpi=200)
+plt.close()
+print("Epochs actually run:", len(history.history['loss']))
+
 
 from sklearn.metrics import mean_squared_error
 
