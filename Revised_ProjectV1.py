@@ -10,7 +10,6 @@ import pandas as pd
 from sklearn import preprocessing
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Dense, Input
-from sklearn.metrics import mean_absolute_error
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras import callbacks
 #------------------------------------------------------------------------------------------------------------------------
@@ -109,7 +108,6 @@ print(df['Target'].describe())
 
 df.to_csv(f'data/{ticker}_with_indicators.csv')
 
-df = df.drop(columns=['High', 'Low'])
 
 print("DataFrame after removing 'High' and 'Low' columns:")
 print(df.head())
@@ -121,7 +119,6 @@ df = df.dropna()
 
 print(f"New DataFrame shape after dropping NaNs: {df.shape}")
 
-df.shape
 
 BASE = ['ret_1', 'ret_3', 'vol_ratio']
 
@@ -195,7 +192,6 @@ for seed in SEEDS:
     plt.savefig(f'results/{ticker}_curves_seed{seed}.png', dpi=200)
     plt.close()
     epochs_run.append(len(history.history['loss']))
-    val_preds.append(scaler_Y.inverse_transform(model.predict(X_val_scaled, verbose=0)).flatten())
     test_preds.append(scaler_Y.inverse_transform(model.predict(X_test_scaled, verbose=0)).flatten())
 
 test_preds = np.array(test_preds)
@@ -209,3 +205,24 @@ majority_acc = ((yt[m] > 0) == ((y_val > 0).mean() >= 0.5)).mean() * 100
 print(f"Test MSE: mean {test_mse.mean():.4e}, sd {test_mse.std(ddof=1):.2e} (zero-return {np.mean(yt**2):.4e})")
 print(f"Test direction: mean {test_dir.mean():.2f}%, sd {test_dir.std(ddof=1):.2f} (majority {majority_acc:.2f}%)")
 print("Seed 42 test MSE:", test_mse[SEEDS.index(42)], "| epochs per seed:", epochs_run)
+
+
+test_ens = test_preds.mean(axis=0)      # average forecast across the 5 seeds
+
+rng = np.random.default_rng(0)
+BLOCK, B = 6, 2000
+def boot(stat_fn):
+    nb = int(np.ceil(len(yt) / BLOCK))
+    out = []
+    for _ in range(B):
+        starts = rng.integers(0, len(yt) - BLOCK + 1, nb)
+        idx = np.concatenate([np.arange(s, s + BLOCK) for s in starts])[:len(yt)]
+        out.append(stat_fn(idx))
+    return np.percentile(out, [2.5, 97.5])
+
+def dir_fn(i):
+    mm = yt[i] != 0
+    return ((test_ens[i][mm] > 0) == (yt[i][mm] > 0)).mean() * 100
+
+print("Direction 95% CI:", boot(dir_fn))
+print("MSE minus zero-return MSE, 95% CI:", boot(lambda i: np.mean((test_ens[i] - yt[i])**2 - yt[i]**2)))
