@@ -162,86 +162,50 @@ from tensorflow.keras.regularizers import l2
 
 import tensorflow as tf
 
-seed = 42
-tf.keras.backend.clear_session()
-tf.config.experimental.enable_op_determinism()
-tf.keras.utils.set_random_seed(seed)
-
-
-early_stopping = callbacks.EarlyStopping(
-    min_delta = 0.001,
-    monitor = 'val_loss',
-    patience = 20,
-    restore_best_weights = True
-)
-model = Sequential([
-    Input(shape=(X_train_scaled.shape[1],)),
-    Dense(12, activation='relu', kernel_regularizer=l2(0.05)),
-    Dense(10, activation='relu'),
-    Dense(1, activation='linear'),
-])
-
-
-model.compile(loss = 'mean_squared_error', optimizer = Adam(learning_rate = 0.001))
-
-history = model.fit(X_train_scaled, Y_train_scaled, epochs = 200,batch_size = 32, verbose = 0, validation_data = (X_val_scaled, Y_val_scaled), callbacks = early_stopping)
-plt.plot(history.history['loss'], label='train')
-plt.plot(history.history['val_loss'], label='validation')
-plt.xlabel('Epoch'); plt.ylabel('Loss')
-plt.legend();
+SEEDS = [7, 42, 50, 100, 123]
+val_preds, test_preds, epochs_run = [], [], []
 os.makedirs('results', exist_ok=True)
-plt.savefig(f'results/{ticker}_curves.png', dpi=200)
-plt.close()
-print("Epochs actually run:", len(history.history['loss']))
+tf.config.experimental.enable_op_determinism()
+for seed in SEEDS:
+    tf.keras.backend.clear_session()
+    tf.keras.utils.set_random_seed(seed)
 
 
-from sklearn.metrics import mean_squared_error
-
-y_val_hat_scaled = model.predict(X_val_scaled)
-y_val_hat_original_scale = scaler_Y.inverse_transform(y_val_hat_scaled)
-print('Validation Mean Squared Error:', mean_squared_error(y_val, y_val_hat_original_scale))
-
-y_train_hat_scaled = model.predict(X_train_scaled)
-y_train_hat_original_scale = scaler_Y.inverse_transform(y_train_hat_scaled)
-print('Training Mean Squared Error:', mean_squared_error(y_train, y_train_hat_original_scale))
-
-
-val_mae = mean_absolute_error(
-    y_val,
-    y_val_hat_original_scale
-)
-print("Validation MAE", val_mae)
-
-actual_direction = y_val>0
-predicted_direction = y_val_hat_original_scale>0
-direction_accuracy = (actual_direction == predicted_direction).mean() * 100
-print(f"Direction Accuracy {direction_accuracy:.2f}%")
-
-baseline_mse = np.mean(y_val**2)
-print("Zero-return baseline MSE:", np.mean(y_val ** 2))
+    early_stopping = callbacks.EarlyStopping(
+        min_delta = 0.001,
+        monitor = 'val_loss',
+        patience = 20,
+        restore_best_weights = True
+    )
+    model = Sequential([
+        Input(shape=(X_train_scaled.shape[1],)),
+        Dense(12, activation='relu', kernel_regularizer=l2(0.05)),
+        Dense(10, activation='relu'),
+        Dense(1, activation='linear'),
+    ])
 
 
+    model.compile(loss = 'mean_squared_error', optimizer = Adam(learning_rate = 0.001))
 
-#test set results.
-y_test_hat = scaler_Y.inverse_transform(model.predict(X_test_scaled))
+    history = model.fit(X_train_scaled, Y_train_scaled, epochs = 200,batch_size = 32, verbose = 0, validation_data = (X_val_scaled, Y_val_scaled), callbacks = early_stopping)
+    plt.plot(history.history['loss'], label='train')
+    plt.plot(history.history['val_loss'], label='validation')
+    plt.xlabel('Epoch'); plt.ylabel('Loss')
+    plt.legend();
+    plt.savefig(f'results/{ticker}_curves_seed{seed}.png', dpi=200)
+    plt.close()
+    epochs_run.append(len(history.history['loss']))
+    val_preds.append(scaler_Y.inverse_transform(model.predict(X_val_scaled, verbose=0)).flatten())
+    test_preds.append(scaler_Y.inverse_transform(model.predict(X_test_scaled, verbose=0)).flatten())
 
-test_mse = mean_squared_error(y_test, y_test_hat)
-zero_mse = np.mean(y_test ** 2)
+test_preds = np.array(test_preds)
+yt = y_test.flatten()
+m = yt != 0                                   # a return of exactly 0 has no direction
 
-mask = y_test.flatten() != 0          # a return of exactly 0 has no direction
-test_dir = ((y_test.flatten()[mask] > 0) == (y_test_hat.flatten()[mask] > 0)).mean() * 100
+test_mse = ((test_preds - yt) ** 2).mean(axis=1)
+test_dir = ((test_preds[:, m] > 0) == (yt[m] > 0)).mean(axis=1) * 100
+majority_acc = ((yt[m] > 0) == ((y_val > 0).mean() >= 0.5)).mean() * 100
 
-majority_up = (y_val > 0).mean() >= 0.5            # majority direction learned from validation
-majority_acc = ((y_test.flatten()[mask] > 0) == majority_up).mean() * 100
-
-print("Test rows:", len(y_test))
-print("Test MSE:", test_mse)
-print("Zero-return MSE (test):", zero_mse)
-print(f"Test directional accuracy: {test_dir:.2f}%")
-print(f"Majority benchmark (from validation): {majority_acc:.2f}%")
-
-
-
-
-
-
+print(f"Test MSE: mean {test_mse.mean():.4e}, sd {test_mse.std(ddof=1):.2e} (zero-return {np.mean(yt**2):.4e})")
+print(f"Test direction: mean {test_dir.mean():.2f}%, sd {test_dir.std(ddof=1):.2f} (majority {majority_acc:.2f}%)")
+print("Seed 42 test MSE:", test_mse[SEEDS.index(42)], "| epochs per seed:", epochs_run)
