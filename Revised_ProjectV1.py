@@ -231,4 +231,4 @@ row = dict(ticker=ticker, run=RUN_NAME, mse=test_mse.mean(), mse_sd=test_mse.std
 pd.DataFrame([row]).to_csv('results/all_runs.csv', mode='a', header=not os.path.exists('results/all_runs.csv'), index=False)
 np.save(f'results/{ticker}_{RUN_NAME}_ens.npy', test_ens)
 np.save(f'results/{ticker}_y.npy', yt)
-print(out.to_string(index=False, float_format=lambda v: f'{v:.3g}'))
+print(row)
