@@ -2,6 +2,7 @@
 #Imported from original code in colab.
 
 #Imports Librarys
+import sys
 import yfinance as yf
 import talib
 import matplotlib.pyplot as plt
@@ -15,7 +16,7 @@ from tensorflow.keras import callbacks
 #------------------------------------------------------------------------------------------------------------------------
 #Dataset Creation
 end_date = pd.Timestamp('2026-12-15')
-ticker = 'KO'
+ticker = sys.argv[1] if len(sys.argv) > 1 else 'KO'
 start_date = pd.Timestamp('2024-12-20')
 
 import os
@@ -122,7 +123,12 @@ print(f"New DataFrame shape after dropping NaNs: {df.shape}")
 
 BASE = ['ret_1', 'ret_3', 'vol_ratio']
 
-FEATURES = BASE
+RUN_NAME = sys.argv[2] if len(sys.argv) > 2 else 'BASELINE'
+extra = {'BASELINE': [], 'RSI': ['RSI'], 'MACD': ['MACD_n', 'MACD_sig_n', 'MACD_hist_n'],
+         'BB': ['pctB', 'bandwidth'], 'OBV': ['OBV_chg'], 'AD_BASELINE': ['range'],
+         'AD': ['range', 'AD_chg'],
+         'ALL': ['RSI', 'MACD_n', 'MACD_sig_n', 'MACD_hist_n', 'pctB', 'bandwidth', 'OBV_chg', 'AD_chg']}
+FEATURES = BASE + extra[RUN_NAME]
 X = df[FEATURES].values
 print(df[FEATURES].describe().T[['min', 'max', 'mean']])
 print(X.shape)
@@ -185,12 +191,7 @@ for seed in SEEDS:
     model.compile(loss = 'mean_squared_error', optimizer = Adam(learning_rate = 0.001))
 
     history = model.fit(X_train_scaled, Y_train_scaled, epochs = 200,batch_size = 32, verbose = 0, validation_data = (X_val_scaled, Y_val_scaled), callbacks = early_stopping)
-    plt.plot(history.history['loss'], label='train')
-    plt.plot(history.history['val_loss'], label='validation')
-    plt.xlabel('Epoch'); plt.ylabel('Loss')
-    plt.legend();
-    plt.savefig(f'results/{ticker}_curves_seed{seed}.png', dpi=200)
-    plt.close()
+
     epochs_run.append(len(history.history['loss']))
     test_preds.append(scaler_Y.inverse_transform(model.predict(X_test_scaled, verbose=0)).flatten())
 
@@ -202,9 +203,7 @@ test_mse = ((test_preds - yt) ** 2).mean(axis=1)
 test_dir = ((test_preds[:, m] > 0) == (yt[m] > 0)).mean(axis=1) * 100
 majority_acc = ((yt[m] > 0) == ((y_val > 0).mean() >= 0.5)).mean() * 100
 
-print(f"Test MSE: mean {test_mse.mean():.4e}, sd {test_mse.std(ddof=1):.2e} (zero-return {np.mean(yt**2):.4e})")
-print(f"Test direction: mean {test_dir.mean():.2f}%, sd {test_dir.std(ddof=1):.2f} (majority {majority_acc:.2f}%)")
-print("Seed 42 test MSE:", test_mse[SEEDS.index(42)], "| epochs per seed:", epochs_run)
+
 
 
 test_ens = test_preds.mean(axis=0)      # average forecast across the 5 seeds
@@ -224,5 +223,12 @@ def dir_fn(i):
     mm = yt[i] != 0
     return ((test_ens[i][mm] > 0) == (yt[i][mm] > 0)).mean() * 100
 
-print("Direction 95% CI:", boot(dir_fn))
-print("MSE minus zero-return MSE, 95% CI:", boot(lambda i: np.mean((test_ens[i] - yt[i])**2 - yt[i]**2)))
+dir_ci = boot(dir_fn)
+mse_ci = boot(lambda i: np.mean((test_ens[i] - yt[i])**2 - yt[i]**2))
+row = dict(ticker=ticker, run=RUN_NAME, mse=test_mse.mean(), mse_sd=test_mse.std(ddof=1), zero_mse=np.mean(yt**2),
+           mse_diff_lo=mse_ci[0], mse_diff_hi=mse_ci[1], dir=test_dir.mean(), dir_sd=test_dir.std(ddof=1),
+           dir_lo=dir_ci[0], dir_hi=dir_ci[1], majority=majority_acc)
+pd.DataFrame([row]).to_csv('results/all_runs.csv', mode='a', header=not os.path.exists('results/all_runs.csv'), index=False)
+np.save(f'results/{ticker}_{RUN_NAME}_ens.npy', test_ens)
+np.save(f'results/{ticker}_y.npy', yt)
+print(out.to_string(index=False, float_format=lambda v: f'{v:.3g}'))
