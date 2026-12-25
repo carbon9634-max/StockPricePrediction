@@ -1,6 +1,6 @@
 """Training curves for the Coca-Cola price-and-volume baseline (Figure 1, Section 3.3).
 
-Trains the same network as Revised_ProjectV1.py, saves one plot per seed in results/ and
+Trains the same network as run_study.py, saves one plot per seed in results/ and
 prints how many epochs each seed ran.
 
 Run from the project folder:
