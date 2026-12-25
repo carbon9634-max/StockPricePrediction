@@ -7,7 +7,7 @@ Prints, and saves in results/:
   all_vs_ad_baseline.csv      all-indicators model against the A/D baseline (Section 4.4)
   forecast_spread.csv         spread of the forecasts compared with actual returns (Section 5)
 
-Run from the project folder after Revised_ProjectV1.py has been run for every stock:
+Run from the project folder after run_study.py has been run for every stock:
     python final_checks.py
 """
 import numpy as np, pandas as pd
