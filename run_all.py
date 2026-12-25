@@ -19,7 +19,7 @@ if os.path.exists('results/all_runs.csv'):
 
 for ticker in ['AAPL', 'JPM', 'KO']:
     for features in ['BASELINE', 'RSI', 'MACD', 'BB', 'OBV', 'AD_BASELINE', 'AD', 'ALL']:
-        run('Revised_ProjectV1.py', ticker, features)   # Tables 1-3
+        run('run_study.py', ticker, features)   # Tables 1-3
 
 run('Baseline_comparisons.py')                     # Table 4
 run('extra_checks.py')                             # Table 5, Figures 2 and 3
