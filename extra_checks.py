@@ -1,7 +1,7 @@
 """Simpler models and figures.
 1) Ridge regression and gradient-boosted trees on the same split
 2) Figures: return distributions, predicted vs actual returns
-Run from the project folder, after Revised_ProjectV1.py has been run for every stock:
+Run from the project folder, after run_study.py has been run for every stock:
     python extra_checks.py
 Needs: numpy, pandas, scikit-learn, matplotlib. TA-Lib and TensorFlow are not needed.
 """
